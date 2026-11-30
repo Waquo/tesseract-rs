@@ -31,6 +31,7 @@ jobs:
           targets: ${{ matrix.target }}
       - name: Build the bundled CLI with OpenMP
         env:
+          RUSTC_WRAPPER: ""
           RUSTFLAGS: -C target-feature=+crt-static
         run: cargo build --release -p tesseract-rs-cli --target ${{ matrix.target }} --features tesseract-rs/openmp
       - name: Stage the CLI example
