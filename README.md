@@ -28,6 +28,10 @@ Enable OpenMP support for the bundled Tesseract build with the `openmp` feature:
 tesseract-rs = { version = "0.4.2", features = ["openmp"] }
 ```
 
+On Windows, see the [CLI OpenMP installation example](cli/README.md#windows-with-openmp)
+for packaging the matching LLVM OpenMP DLL and installing the Visual C++
+Redistributable on the destination machine.
+
 For single-binary deployment with embedded tessdata:
 
 ```toml

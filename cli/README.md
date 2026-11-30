@@ -38,3 +38,40 @@ On macOS you can also use the Homebrew tap:
 brew tap cafercangundogdu/tesseract-rs
 brew install tesseract-rs
 ```
+
+### Windows with OpenMP
+
+Build from the repository root with the MSVC C++ tools and CMake 3.30 or
+newer. This example stages an x64 package with the static CRT for the CLI.
+The OpenMP DLL still needs the Visual C++ Redistributable.
+
+```powershell
+$env:RUSTFLAGS = '-C target-feature=+crt-static'
+cargo build --release -p tesseract-rs-cli --target x86_64-pc-windows-msvc --features tesseract-rs/openmp
+Remove-Item Env:RUSTFLAGS
+
+$package = 'target/windows-openmp-demo'
+New-Item -ItemType Directory "$package/tessdata" -Force | Out-Null
+Copy-Item target/x86_64-pc-windows-msvc/release/tesseract-rs.exe $package
+Copy-Item third_party/openmp/x64/* $package
+Copy-Item third_party/openmp/README.md "$package/OpenMP-provenance.md"
+Copy-Item cli/install-dependencies.bat, tests/test_images/digits.png $package
+Copy-Item "$env:APPDATA/tesseract-rs/tessdata/eng.traineddata" "$package/tessdata"
+```
+
+Put Microsoft's [x64 Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.x64.exe)
+beside `install-dependencies.bat` before zipping the folder for offline use.
+On the destination machine, extract the ZIP and run the following commands
+from the extracted directory. Approve the installer elevation prompt if it
+appears. The CLI should print `1234567890`.
+
+```powershell
+.\install-dependencies.bat x64
+.\tesseract-rs.exe --tessdata .\tessdata --psm 7 .\digits.png
+```
+
+For a native ARM64 package, use the `aarch64-pc-windows-msvc` target, the files
+in `third_party/openmp/arm64/`, and Microsoft's
+[ARM64 redistributable](https://aka.ms/vc14/vc_redist.arm64.exe). Run
+`install-dependencies.bat arm64` on the destination machine. Keep the OpenMP
+DLL beside the EXE. See the [runtime licenses and provenance](../third_party/openmp/README.md).

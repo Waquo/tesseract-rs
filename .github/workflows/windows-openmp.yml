@@ -1,0 +1,60 @@
+name: Windows OpenMP runtime
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  cli:
+    name: CLI OpenMP (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2025
+            target: x86_64-pc-windows-msvc
+          - arch: arm64
+            runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Build the bundled CLI with OpenMP
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: cargo build --release -p tesseract-rs-cli --target ${{ matrix.target }} --features tesseract-rs/openmp
+      - name: Stage the CLI example
+        run: |
+          $payload = Join-Path $env:RUNNER_TEMP 'tesseract-rs-openmp'
+          New-Item -ItemType Directory "$payload/tessdata" -Force | Out-Null
+          Copy-Item target/${{ matrix.target }}/release/tesseract-rs.exe $payload
+          Copy-Item third_party/openmp/${{ matrix.arch }}/* $payload
+          Copy-Item third_party/openmp/README.md "$payload/OpenMP-provenance.md"
+          Copy-Item cli/install-dependencies.bat, .github/scripts/test-windows-openmp.ps1, tests/test_images/digits.png $payload
+          Copy-Item "$env:APPDATA/tesseract-rs/tessdata/eng.traineddata" "$payload/tessdata"
+          "OPENMP_PAYLOAD=$payload" >> $env:GITHUB_ENV
+      - name: Install the x64 redistributable and test OCR in clean Windows Server Core
+        if: matrix.arch == 'x64'
+        run: |
+          $redist = Join-Path $env:OPENMP_PAYLOAD 'vc_redist.x64.exe'
+          Invoke-WebRequest https://aka.ms/vc14/vc_redist.x64.exe -OutFile $redist
+          if ((Get-AuthenticodeSignature -LiteralPath $redist).Status -ne 'Valid') {
+            throw 'The VC++ Redistributable signature could not be verified.'
+          }
+          docker run --rm --isolation=process --mount "type=bind,source=$env:OPENMP_PAYLOAD,target=C:\payload,readonly" `
+            mcr.microsoft.com/windows/servercore:ltsc2025 `
+            powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\payload\test-windows-openmp.ps1 `
+            -Payload C:\payload -Architecture x64 -InstallRedistributable
+      - name: Test the app-local ARM64 runtime on the native runner
+        if: matrix.arch == 'arm64'
+        run: .github/scripts/test-windows-openmp.ps1 -Payload $env:OPENMP_PAYLOAD -Architecture arm64
